@@ -1,0 +1,898 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mercedes-AMG GT · 360º — plantilla b-dev</title>
+<meta name="description" content="El coche gira contigo mientras bajas por la página. Vista 360º en 3D, sin plugins. Plantilla b-dev para concesionarios.">
+
+<!-- Jost = el sustituto libre más fiel a Futura (el titular geométrico bold de
+     bmw.peachworlds). Inter Tight para cifras y cuerpo, igual que el original. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700;800&family=Inter+Tight:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<style>
+:root{
+    --tinta:#f3f1ea;          /* texto claro (plató oscuro neón) */
+    --tinta-2:#9c9992;        /* gris de cuerpo */
+    --papel:#0c0c12;          /* plató oscuro (coincide con el fondo 3D) */
+    --linea:rgba(243,241,234,.16);
+    --acento:#f3f1ea;
+    --neon:#2fd4ff;           /* cian */
+    --neon2:#ff37c7;          /* magenta */
+}
+*{ margin:0; padding:0; box-sizing:border-box; }
+html{ scroll-behavior:auto; }
+body{
+    background:var(--papel);
+    color:var(--tinta);
+    font-family:'Inter Tight', system-ui, sans-serif;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+}
+::-webkit-scrollbar{ width:0; display:none; }
+img{ max-width:100%; display:block; }
+a{ color:inherit; text-decoration:none; }
+
+/* ===== Coche 3D: capa fija global. Vive detrás de TODO y el contenido le
+   pasa por encima. Es el corazón del efecto peachworlds. ===== */
+#car-canvas{
+    position:fixed; inset:0;
+    width:100%; height:100%;
+    z-index:1;
+    outline:none; display:block;
+}
+#fallback{
+    position:fixed; inset:0; z-index:1;
+    display:none; align-items:center; justify-content:center;
+    background:var(--papel);
+}
+#fallback img{ width:min(70vw,900px); }
+body.fb #car-canvas{ display:none; }
+body.fb #fallback{ display:flex; }
+
+/* Viñeta + grano sutil sobre el plató: el acabado caro que pide Jose. Capa
+   GPU (fixed + pointer-events none), no toca el render 3D. */
+#vignette{
+    position:fixed; inset:0; z-index:2; pointer-events:none;
+    background:
+        radial-gradient(120% 95% at 50% 40%, rgba(0,0,0,0) 50%, rgba(0,0,0,.5) 100%);
+    mix-blend-mode:multiply;
+}
+#vignette::after{
+    content:''; position:absolute; inset:0;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.35'/%3E%3C/svg%3E");
+    opacity:.05; mix-blend-mode:overlay;
+}
+
+/* ===== Cabecera fija. mix-blend-mode:difference => el texto se lee tanto
+   sobre el blanco del plató como sobre el negro del vídeo a pantalla completa. */
+header{
+    position:fixed; top:0; left:0; right:0; z-index:50;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:22px clamp(20px,4vw,60px);
+    mix-blend-mode:difference; color:#fff;
+    pointer-events:none;
+}
+header a, header .brand{ pointer-events:auto; }
+.brand{
+    font-family:'Jost',sans-serif; font-weight:800;
+    font-size:20px; letter-spacing:.02em; text-transform:uppercase;
+}
+.nav{ display:flex; gap:30px; }
+.nav a{
+    font-size:12px; font-weight:500; letter-spacing:.14em;
+    text-transform:uppercase; opacity:.85; transition:opacity .3s;
+}
+.nav a:hover{ opacity:1; }
+.cta{
+    font-size:12px; font-weight:600; letter-spacing:.14em;
+    text-transform:uppercase; border:1px solid #fff;
+    padding:10px 20px; border-radius:40px; transition:.3s;
+}
+.cta:hover{ background:#fff; color:#000; mix-blend-mode:normal; }
+@media (max-width:820px){ .nav{ display:none; } }
+
+/* ===== Contenido: envoltura por encima del coche ===== */
+main{ position:relative; z-index:2; }
+.sec{
+    position:relative;
+    min-height:100vh;
+    display:flex; flex-direction:column;
+    padding:120px clamp(20px,5vw,72px);
+    pointer-events:none;
+}
+.sec > *{ pointer-events:auto; }
+.wrap{ width:100%; max-width:1200px; margin:0 auto; }
+
+.eyebrow{
+    font-size:12px; font-weight:600; letter-spacing:.24em;
+    text-transform:uppercase; color:var(--tinta-2);
+    display:inline-flex; align-items:center; gap:12px; margin-bottom:26px;
+}
+.eyebrow::before{ content:''; width:34px; height:1px; background:currentColor; }
+
+/* Titular gigante geométrico, line-height 0.8 como el BMW (102/82). */
+.mega{
+    font-family:'Jost',sans-serif; font-weight:800;
+    font-size:clamp(46px,8.2vw,108px); line-height:.82;
+    letter-spacing:-.02em; text-transform:uppercase;
+    color:var(--tinta);
+}
+.lede{
+    font-size:clamp(16px,1.5vw,20px); line-height:1.55;
+    color:var(--tinta-2); max-width:44ch; font-weight:400;
+}
+.btn-line{
+    display:inline-flex; align-items:center; gap:12px; margin-top:34px;
+    font-size:13px; font-weight:600; letter-spacing:.16em; text-transform:uppercase;
+    color:var(--tinta);
+}
+.btn-line .dot{
+    width:44px; height:44px; border:1px solid var(--tinta); border-radius:50%;
+    display:inline-flex; align-items:center; justify-content:center; transition:.3s;
+}
+.btn-line:hover .dot{ background:var(--tinta); color:var(--papel); }
+
+/* ---- Hero ---- */
+#hero{ justify-content:flex-end; }
+#hero .mega{ font-size:clamp(52px,9vw,120px); }
+#hero .lede{ margin-top:26px; }
+.hero-foot{
+    position:absolute; left:clamp(20px,5vw,72px); bottom:34px;
+    display:flex; align-items:center; gap:16px;
+    font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:var(--tinta-2);
+}
+.hero-foot .barra{ width:60px; height:1px; background:var(--tinta-2); }
+
+/* ---- Bloque intro (texto a la derecha) ---- */
+.right{ align-items:flex-end; text-align:right; }
+.right .eyebrow{ flex-direction:row-reverse; }
+.right .lede{ margin-left:auto; }
+
+/* ---- Timeline de versiones ---- */
+.versiones{ justify-content:center; }
+.ver-grid{ display:flex; flex-direction:column; border-top:1px solid var(--linea); margin-top:40px; }
+.ver-row{
+    position:relative;
+    display:grid; grid-template-columns:120px 1fr auto;
+    gap:24px; align-items:baseline;
+    padding:26px 0 26px 0; border-bottom:1px solid var(--linea);
+    /* estado inicial: fila oculta con barrido desde la izquierda (estilo
+       curated/igloo). Se revela escalonada al entrar en viewport. */
+    opacity:0; clip-path:inset(0 100% 0 0);
+    transition:clip-path .9s cubic-bezier(.16,1,.3,1), opacity .8s ease, padding-left .4s ease, background-color .4s ease;
+}
+.ver-grid.rows-in .ver-row{ opacity:1; clip-path:inset(0 0 0 0); }
+.ver-grid.rows-in .ver-row:nth-child(1){ transition-delay:.05s,.05s,0s,0s; }
+.ver-grid.rows-in .ver-row:nth-child(2){ transition-delay:.16s,.16s,0s,0s; }
+.ver-grid.rows-in .ver-row:nth-child(3){ transition-delay:.27s,.27s,0s,0s; }
+.ver-grid.rows-in .ver-row:nth-child(4){ transition-delay:.38s,.38s,0s,0s; }
+/* filo neón que se dibuja en hover + la fila se ilumina y desplaza */
+.ver-row::before{
+    content:''; position:absolute; left:-16px; top:8px; bottom:8px; width:2px;
+    background:linear-gradient(var(--neon),var(--neon2));
+    transform:scaleY(0); transform-origin:top; transition:transform .35s cubic-bezier(.16,1,.3,1);
+    box-shadow:0 0 12px rgba(47,212,255,.6);
+}
+.ver-row:hover{ padding-left:24px; background:linear-gradient(90deg, rgba(47,212,255,.05), transparent 60%); }
+.ver-row:hover::before{ transform:scaleY(1); }
+.ver-row .anio{ font-family:'Jost'; font-weight:700; font-size:20px; transition:color .3s; }
+.ver-row:hover .anio{ color:var(--neon); }
+.ver-row .nom{ font-family:'Jost'; font-weight:600; font-size:clamp(20px,2.4vw,30px); text-transform:uppercase; transition:text-shadow .3s; }
+.ver-row:hover .nom{ text-shadow:0 0 22px rgba(255,55,199,.45); }
+.ver-row .pot{ font-size:14px; color:var(--tinta-2); letter-spacing:.04em; }
+.ver-row .pot .num{ font-style:normal; font-weight:700; color:var(--tinta); font-variant-numeric:tabular-nums; }
+
+/* ---- Especificaciones (cifras gigantes) ---- */
+.specs{ justify-content:center; }
+.stat-grid{
+    display:grid; grid-template-columns:repeat(4,1fr); gap:30px;
+    margin:44px 0; border-top:1px solid var(--linea); padding-top:44px;
+}
+.stat b{ font-family:'Inter Tight'; font-weight:800; font-size:clamp(34px,4.4vw,56px); display:block; line-height:1; }
+.stat span{ font-size:12px; letter-spacing:.16em; text-transform:uppercase; color:var(--tinta-2); margin-top:10px; display:block; }
+@media (max-width:820px){ .stat-grid{ grid-template-columns:repeat(2,1fr); } }
+
+/* ---- Color: repinta el coche vivo ---- */
+.color{ justify-content:center; align-items:center; text-align:center; }
+.color .mega{ font-size:clamp(40px,6vw,84px); }
+.swatches{ display:flex; gap:16px; margin-top:38px; }
+.sw{
+    width:44px; height:44px; border-radius:50%; cursor:pointer;
+    border:2px solid rgba(243,241,234,.25); transition:transform .25s, border-color .25s;
+    position:relative;
+}
+.sw:hover{ transform:scale(1.12); }
+.sw.sel{ border-color:var(--tinta); }
+.sw.sel::after{ content:''; position:absolute; inset:-8px; border:1px solid var(--tinta); border-radius:50%; }
+
+/* ---- Testimonio ---- */
+.quote{ justify-content:center; }
+.quote blockquote{
+    font-family:'Jost'; font-weight:500; font-size:clamp(26px,3.6vw,50px);
+    line-height:1.2; max-width:20ch; letter-spacing:-.01em;
+}
+.quote cite{ display:block; margin-top:30px; font-style:normal; font-size:13px; letter-spacing:.12em; text-transform:uppercase; color:var(--tinta-2); }
+
+/* ---- Vídeo ENMARCADO: marco 16:9 centrado con el plató 3D visible alrededor
+   (así se ve que el fondo neón no ha cambiado). Marco con glow neón. ---- */
+.s-video{
+    position:relative; z-index:2;
+    min-height:100vh; padding:120px clamp(20px,5vw,72px);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    pointer-events:none;
+}
+.s-video .vframe{
+    position:relative; width:min(74vw,1040px); aspect-ratio:16/9;
+    border-radius:16px; overflow:hidden; pointer-events:auto;
+    border:1px solid rgba(47,212,255,.4);
+    box-shadow:
+        0 0 0 1px rgba(255,55,199,.14),
+        0 30px 80px -20px rgba(47,212,255,.35),
+        0 0 130px -30px rgba(255,55,199,.45);
+}
+.s-video video{
+    position:absolute; inset:0; width:100%; height:100%;
+    object-fit:cover; display:block;
+}
+.s-video .vframe::after{         /* halo neón interior en el borde del marco */
+    content:''; position:absolute; inset:0; border-radius:16px; pointer-events:none;
+    box-shadow:inset 0 0 60px -18px rgba(47,212,255,.55);
+}
+.s-video .vcap{
+    text-align:center; margin-top:36px; color:var(--tinta); pointer-events:auto;
+}
+.s-video .vcap .eyebrow{ color:var(--neon); justify-content:center; }
+.s-video .vcap h3{ font-family:'Jost'; font-weight:800; font-size:clamp(30px,4vw,60px); text-transform:uppercase; line-height:.9; }
+
+/* ---- Marquee cinético: tipografía en contorno que cruza la pantalla, con el
+   coche visible por detrás (efecto de amo/curated/igloo). ---- */
+.marquee{
+    position:relative; z-index:2; overflow:hidden; padding:30px 0;
+    pointer-events:none;
+    -webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);
+            mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);
+}
+.marquee .track{ display:inline-flex; white-space:nowrap; will-change:transform; animation:marq 30s linear infinite; }
+.marquee span{
+    font-family:'Jost'; font-weight:800; text-transform:uppercase;
+    font-size:clamp(46px,10vw,120px); line-height:1; letter-spacing:-.01em;
+    padding:0 .32em; color:transparent;
+    -webkit-text-stroke:1px rgba(243,241,234,.28);
+}
+.marquee span.neon{ -webkit-text-stroke:1px var(--neon); }
+@keyframes marq{ to{ transform:translateX(-50%); } }
+
+/* ---- Cierre ---- */
+.cierre{ justify-content:center; align-items:center; text-align:center; }
+.cierre .mega{ font-size:clamp(56px,10vw,140px); }
+
+/* ---- Footer ---- */
+footer{
+    position:relative; z-index:3;
+    background:#08080d; color:var(--tinta);
+    border-top:1px solid rgba(47,212,255,.25);
+    padding:clamp(50px,7vw,90px) clamp(20px,5vw,72px) 40px;
+}
+.foot-grid{ display:flex; flex-wrap:wrap; gap:40px; justify-content:space-between; max-width:1200px; margin:0 auto; }
+.foot-brand{ font-family:'Jost'; font-weight:800; font-size:clamp(40px,7vw,96px); text-transform:uppercase; line-height:.85; }
+.foot-col h4{ font-size:11px; letter-spacing:.18em; text-transform:uppercase; opacity:.5; margin-bottom:14px; }
+.foot-col p, .foot-col a{ font-size:15px; line-height:1.9; opacity:.9; display:block; }
+.foot-legal{ max-width:1200px; margin:60px auto 0; font-size:11px; opacity:.4; line-height:1.7; }
+
+/* ===== Loader ===== */
+#loader{
+    position:fixed; inset:0; z-index:9000; background:var(--papel);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    transition:opacity .8s ease; gap:26px;
+}
+#loader.done{ opacity:0; pointer-events:none; }
+#loader .lbrand{ font-family:'Jost'; font-weight:800; font-size:26px; letter-spacing:.04em; text-transform:uppercase; }
+#loader .lbar-track{ width:min(240px,60vw); height:2px; background:var(--linea); overflow:hidden; }
+#loader .lbar{ height:100%; width:0%; background:var(--tinta); transition:width .35s cubic-bezier(.16,1,.3,1); }
+#loader .lsub{ font-size:10px; letter-spacing:.28em; text-transform:uppercase; color:var(--tinta-2); }
+
+/* Aparición de titulares al entrar en viewport */
+.reveal{ opacity:0; transform:translateY(28px); transition:opacity .9s cubic-bezier(.16,1,.3,1), transform .9s cubic-bezier(.16,1,.3,1); }
+.reveal.in{ opacity:1; transform:none; }
+</style>
+</head>
+<body>
+
+<div id="loader">
+    <div class="lbrand">b&#8209;dev</div>
+    <div class="lbar-track"><div class="lbar" id="lbar"></div></div>
+    <div class="lsub">Preparando la experiencia</div>
+</div>
+
+<header>
+    <div class="brand">b&#8209;dev</div>
+    <nav class="nav">
+        <a href="#hero" data-go="hero">Inicio</a>
+        <a href="#specs" data-go="specs">Ficha</a>
+        <a href="#color" data-go="color">Color</a>
+        <a href="#video" data-go="video">Vídeo</a>
+    </nav>
+    <a class="cta" href="https://b-dev.es" target="_blank" rel="noopener">Hablamos</a>
+</header>
+
+<canvas id="car-canvas"></canvas>
+<div id="fallback"><img src="assets/frames/f009.webp" alt="Mercedes-AMG GT"></div>
+<div id="vignette"></div>
+
+<main>
+
+    <!-- HERO -->
+    <section class="sec" id="hero">
+        <div class="wrap">
+            <div class="eyebrow reveal">Mercedes-AMG · GT</div>
+            <h1 class="mega reveal">El lujo<br>empieza<br>al girar.</h1>
+            <p class="lede reveal">El cliente baja por la página y el coche gira con él. Vista 360º real, sin botones, sin plugins. Solo scroll.</p>
+            <a class="btn-line reveal" href="#specs" data-go="specs">
+                <span class="dot">&#8595;</span> Descúbrelo
+            </a>
+        </div>
+        <div class="hero-foot"><span class="barra"></span> Desliza para girar el coche</div>
+    </section>
+
+    <!-- INTRO (texto derecha) -->
+    <section class="sec right" id="intro">
+        <div class="wrap">
+            <div class="eyebrow reveal">Introducción</div>
+            <h2 class="mega reveal">El AMG&nbsp;GT.<br>Deportivo<br>del año.</h2>
+            <p class="lede reveal">Nacido de la competición, el AMG GT lleva a la calle un motor V8 biturbo de banco caído y un chasis de coupé pura sangre. Se conduce como lo que es: un coche de carreras con matrícula.</p>
+        </div>
+    </section>
+
+    <!-- VERSIONES -->
+    <section class="sec versiones" id="versiones">
+        <div class="wrap">
+            <div class="eyebrow reveal">La gama</div>
+            <h2 class="mega reveal" style="font-size:clamp(38px,5.5vw,76px)">Cuatro formas<br>de tenerlo.</h2>
+            <div class="ver-grid" id="ver-grid">
+                <div class="ver-row"><span class="anio">GT</span><span class="nom">Coupé</span><span class="pot"><i class="num" data-to="476">0</i> CV · 4.0 V8</span></div>
+                <div class="ver-row"><span class="anio">GT S</span><span class="nom">Coupé</span><span class="pot"><i class="num" data-to="522">0</i> CV · 4.0 V8</span></div>
+                <div class="ver-row"><span class="anio">GT C</span><span class="nom">Roadster</span><span class="pot"><i class="num" data-to="557">0</i> CV · 4.0 V8</span></div>
+                <div class="ver-row"><span class="anio">GT R</span><span class="nom">Pista</span><span class="pot"><i class="num" data-to="585">0</i> CV · 4.0 V8</span></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- COLOR (repinta el coche vivo) -->
+    <section class="sec color" id="color">
+        <div class="wrap">
+            <div class="eyebrow reveal" style="justify-content:center">El color que quiera</div>
+            <h2 class="mega reveal">Elige la<br>carrocería.</h2>
+            <p class="lede reveal" style="margin:22px auto 0">Un solo modelo para todas las versiones del stock. El cliente cambia el color y el coche responde al instante.</p>
+            <div class="swatches reveal" id="swatches">
+                <button class="sw sel" data-c="#c8ccd2" style="background:#c8ccd2" title="Plata iridio" aria-label="Plata iridio"></button>
+                <button class="sw" data-c="#14171c" style="background:#14171c" title="Negro obsidiana" aria-label="Negro obsidiana"></button>
+                <button class="sw" data-c="#7d1420" style="background:#7d1420" title="Rojo jacinto" aria-label="Rojo jacinto"></button>
+                <button class="sw" data-c="#1d3a5f" style="background:#1d3a5f" title="Azul brillante" aria-label="Azul brillante"></button>
+                <button class="sw" data-c="#5a6169" style="background:#5a6169" title="Gris selenita" aria-label="Gris selenita"></button>
+            </div>
+        </div>
+    </section>
+
+    <!-- ESPECIFICACIONES -->
+    <section class="sec specs" id="specs">
+        <div class="wrap">
+            <div class="eyebrow reveal">Ficha técnica</div>
+            <div class="stat-grid reveal">
+                <div class="stat"><b>585</b><span>CV</span></div>
+                <div class="stat"><b>3,6&nbsp;s</b><span>0 a 100</span></div>
+                <div class="stat"><b>318</b><span>km/h</span></div>
+                <div class="stat"><b>4.0&nbsp;V8</b><span>Biturbo</span></div>
+            </div>
+            <p class="lede reveal" style="max-width:52ch">Cuando se presentó, sus cifras marcaron un nuevo listón. Una relación peso-potencia que sigue siendo divertida hoy — y un sonido que no se olvida.</p>
+        </div>
+    </section>
+
+    <!-- HISTORIA / HERENCIA -->
+    <section class="sec right" id="historia">
+        <div class="wrap">
+            <div class="eyebrow reveal">Herencia</div>
+            <h2 class="mega reveal" style="font-size:clamp(40px,6vw,84px)">Campeón<br>de serie.</h2>
+            <p class="lede reveal">Como el coche de calle, la versión de competición fue un éxito rotundo: campeón en su primer año y título continental poco después. La pista está en su ADN.</p>
+            <a class="btn-line reveal" href="#video" data-go="video"><span class="dot">&#8594;</span> Ver en movimiento</a>
+        </div>
+    </section>
+
+    <!-- TESTIMONIO -->
+    <section class="sec quote" id="quote">
+        <div class="wrap">
+            <div class="eyebrow reveal">Lo que dicen</div>
+            <blockquote class="reveal">&ldquo;No va de transporte. Va de conducir. Fuerte, rápido, siempre.&rdquo;</blockquote>
+            <cite class="reveal">Prueba de carretera · 1988</cite>
+        </div>
+    </section>
+
+    <!-- MARQUEE CINÉTICO (con el coche visible por detrás) -->
+    <div class="marquee" aria-hidden="true">
+        <div class="track">
+            <span>Mercedes-AMG</span><span class="neon">GT</span><span>360&deg;</span><span>&middot;</span>
+            <span>Mercedes-AMG</span><span class="neon">GT</span><span>360&deg;</span><span>&middot;</span>
+        </div>
+    </div>
+
+    <!-- VÍDEO ENMARCADO (donde el vídeo del BMW), plató visible alrededor -->
+    <section class="s-video" id="video">
+        <div class="vframe">
+            <video src="assets/intro-cine.mp4" autoplay muted loop playsinline preload="auto"></video>
+        </div>
+        <div class="vcap">
+            <div class="eyebrow">En movimiento</div>
+            <h3>El mismo coche, rodando de verdad.</h3>
+        </div>
+    </section>
+
+    <!-- CIERRE -->
+    <section class="sec cierre" id="cierre">
+        <div class="wrap">
+            <h2 class="mega reveal">Un clásico<br>eterno.</h2>
+            <a class="btn-line reveal" href="https://b-dev.es" target="_blank" rel="noopener" style="margin-top:40px"><span class="dot">&#8594;</span> Encuentra el tuyo</a>
+        </div>
+    </section>
+
+</main>
+
+<footer>
+    <div class="foot-grid">
+        <div class="foot-brand">b&#8209;dev</div>
+        <div class="foot-col">
+            <h4>Concesionario</h4>
+            <p>Gb Cars Spain</p>
+            <a href="tel:+34692129987">+34 692 129 987</a>
+            <p>Alicante · España</p>
+        </div>
+        <div class="foot-col">
+            <h4>Menú</h4>
+            <a href="#hero" data-go="hero">Inicio</a>
+            <a href="#specs" data-go="specs">Ficha</a>
+            <a href="#color" data-go="color">Color</a>
+            <a href="#video" data-go="video">Vídeo</a>
+        </div>
+        <div class="foot-col">
+            <h4>b-dev</h4>
+            <a href="https://b-dev.es" target="_blank" rel="noopener">b-dev.es</a>
+            <a href="https://b-dev.es" target="_blank" rel="noopener">Instagram</a>
+            <a href="https://b-dev.es" target="_blank" rel="noopener">Contacto</a>
+        </div>
+    </div>
+    <div class="foot-legal">
+        Plantilla de demostración de b-dev.es. Modelo 3D con licencia CC0. Las marcas e imágenes son propiedad de sus respectivos titulares. Esta pieza es una muestra del formato 360º; el vehículo, los datos y el vídeo se sustituyen por los del concesionario.
+    </div>
+</footer>
+
+<!-- Scroll suave (Lenis): la sensación premium del original -->
+<script src="https://unpkg.com/lenis@1.1.14/dist/lenis.min.js"></script>
+
+<script type="importmap">
+{
+    "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+}
+</script>
+
+<script type="module">
+// ===================== MOTOR 3D (reutiliza lo probado del index oscuro,
+// re-tematizado a plató blanco y guiado por el scroll de TODA la página) =====
+
+let lenis = null;
+if (typeof Lenis !== 'undefined') {
+    lenis = new Lenis({ lerp: 0.09, wheelMultiplier: 1.0, smoothWheel: true });
+    const raf = (t) => { lenis.raf(t); requestAnimationFrame(raf); };
+    requestAnimationFrame(raf);
+    window.__lenis = lenis;
+}
+
+// Navegación suave por anclas
+document.querySelectorAll('[data-go]').forEach(a => {
+    a.addEventListener('click', (e) => {
+        e.preventDefault();
+        const el = document.getElementById(a.dataset.go);
+        if (!el) return;
+        const top = el.getBoundingClientRect().top + window.scrollY;
+        if (lenis) lenis.scrollTo(top, { duration: 1.3 });
+        else window.scrollTo({ top, behavior:'smooth' });
+    });
+});
+
+// Aparición de titulares
+const io = new IntersectionObserver((entries) => {
+    entries.forEach(en => { if (en.isIntersecting){ en.target.classList.add('in'); io.unobserve(en.target); } });
+}, { threshold: 0.18 });
+document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+let scene, camera, renderer, canvas;
+let carModel, modelPivot;
+let paintMaterials = [];
+let skyMat, neonA, neonB, floorGlow;   // fondo neón animado + focos que orbitan
+let composer, bloomPass;               // post-proceso: bloom (los neones brillan)
+let EffectComposer, RenderPass, UnrealBloomPass, OutputPass;
+let THREE, RoomEnvironment;
+const sizes = { width: window.innerWidth, height: window.innerHeight };
+
+function effectivePR(){
+    let pr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxW = 2560;
+    if (sizes.width * pr > maxW) pr = maxW / sizes.width;
+    return Math.max(0.6, pr);
+}
+
+// ---- Clasificación de materiales del glTF (idéntica al original) ----
+function tuneMaterial(mat){
+    const n = (mat.name || '').toLowerCase();
+    mat.envMapIntensity = 1.2;
+    if (n.includes('paint')) {
+        mat.metalness = 0.85; mat.roughness = 0.22; mat.envMapIntensity = 1.7;
+        paintMaterials.push(mat);
+    } else if (n.includes('window') || n.includes('glass')) {
+        mat.metalness = 0.0; mat.roughness = 0.05; mat.transparent = true;
+        mat.opacity = n.includes('window') ? 0.28 : 0.5; mat.depthWrite = false;
+    } else if (n.includes('wheel')) {
+        mat.metalness = 0.25; mat.roughness = 0.75;
+    } else if (n.includes('light')) {
+        mat.metalness = 0.4; mat.roughness = 0.1; mat.envMapIntensity = 1.9;
+        // Faros/pilotos con un emissive SUTIL: lee como "lámpara encendida" y
+        // florece un pelín con el bloom, sin barras blancas cegadoras.
+        if (mat.emissive) { mat.emissive.set('#f0ecff'); mat.emissiveIntensity = 0.4; }
+    } else if (n.includes('carbon') || n.includes('grille') || n.includes('anodised')) {
+        mat.metalness = 0.7; mat.roughness = 0.45;
+    } else if (n.includes('interior') || n.includes('seatbelt') || n.includes('coloured')) {
+        mat.metalness = 0.05; mat.roughness = 0.85;
+    } else if (n.includes('badge') || n.includes('plate') || n.includes('calliper') || n.includes('engine') || n.includes('metal')) {
+        mat.metalness = 0.9; mat.roughness = 0.3;
+    } else {
+        mat.metalness = 0.5; mat.roughness = 0.5;
+    }
+    mat.needsUpdate = true;
+}
+function setPaint(hex){ paintMaterials.forEach(m => m.color.set(hex)); }
+
+// Sombra de contacto (asienta el coche sobre el plató blanco)
+function createContactShadow(size){
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(64,64,0,64,64,64);
+    g.addColorStop(0.0,'rgba(0,0,0,0.30)');
+    g.addColorStop(0.5,'rgba(0,0,0,0.14)');
+    g.addColorStop(1.0,'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0,0,128,128);
+    const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(Math.max(size.x,size.z)*1.2, Math.min(size.x,size.z)*1.7),
+        new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(c), transparent:true, depthWrite:false, opacity:0.45 })
+    );
+    mesh.rotation.x = -Math.PI/2; mesh.position.y = 0.004; mesh.renderOrder = -1;
+    return mesh;
+}
+
+async function loadModel(){
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    const bar = document.getElementById('lbar');
+
+    loader.load('assets/coche.glb', (gltf) => {
+        carModel = gltf.scene;
+        modelPivot = new THREE.Group();
+        scene.add(modelPivot);
+        modelPivot.add(carModel);
+
+        carModel.traverse((child) => {
+            if (!child.isMesh) return;
+            child.castShadow = true;
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            mats.forEach(m => { if (m) tuneMaterial(m); });
+        });
+
+        const box0 = new THREE.Box3().setFromObject(carModel);
+        const size0 = box0.getSize(new THREE.Vector3());
+        const maxDim = Math.max(size0.x, size0.y, size0.z) || 1;
+        carModel.scale.setScalar(3.5 / maxDim);
+        carModel.updateMatrixWorld(true);
+
+        const box1 = new THREE.Box3().setFromObject(carModel);
+        const center = box1.getCenter(new THREE.Vector3());
+        carModel.position.x -= center.x;
+        carModel.position.z -= center.z;
+        carModel.position.y -= box1.min.y;
+        modelPivot.position.y = 0;   // ruedas sobre el suelo del plató (y=0)
+
+        modelPivot.add(createContactShadow(box1.getSize(new THREE.Vector3())));
+
+        setPaint('#c8ccd2');
+        window.__heroReady = true;
+
+        if (bar) bar.style.width = '100%';
+        setTimeout(() => document.getElementById('loader').classList.add('done'), 350);
+    }, (ev) => {
+        if (bar && ev.total) bar.style.width = Math.round((ev.loaded/ev.total)*100) + '%';
+        else if (bar) bar.style.width = '55%';
+    }, (e) => {
+        console.error('Error cargando el modelo:', e);
+        document.getElementById('loader').classList.add('done');
+    });
+}
+
+function onResize(){
+    sizes.width = window.innerWidth; sizes.height = window.innerHeight;
+    camera.aspect = sizes.width / sizes.height;
+    camera.updateProjectionMatrix();
+    renderer.setSize(sizes.width, sizes.height);
+    renderer.setPixelRatio(effectivePR());
+    if (composer) composer.setSize(sizes.width, sizes.height);
+    if (bloomPass) bloomPass.setSize(sizes.width, sizes.height);
+}
+
+// ---- Cámara guiada por el scroll de toda la página ----
+let LOOK;   // se crea en init(), cuando THREE ya está importado
+let currentP = 0;
+let orbitPos;
+let clock;
+let mouseX = 0, mouseY = 0, tMouseX = 0, tMouseY = 0;
+
+function pageProgress(){
+    const h = document.documentElement.scrollHeight - window.innerHeight;
+    if (h <= 0) return 0;
+    const y = window.scrollY || document.documentElement.scrollTop;
+    return Math.max(0, Math.min(1, y / h));
+}
+
+function animate(){
+    requestAnimationFrame(animate);
+    if (!renderer) return;
+
+    const target = pageProgress();
+    currentP += (target - currentP) * 0.09;
+    if (window.__snap) currentP = target;
+    const p = currentP;
+
+    // Vida del plató: glows del fondo + focos neón orbitando el coche
+    const et = clock ? clock.getElapsedTime() : 0;
+    if (skyMat) skyMat.uniforms.uTime.value = et;
+    if (neonA) neonA.position.set(Math.sin(et*0.6)*4.2, 2.4, Math.cos(et*0.6)*4.2);
+    if (neonB) neonB.position.set(Math.sin(et*0.6+Math.PI)*4.2, 1.6, Math.cos(et*0.6+Math.PI)*4.2);
+
+    mouseX += (tMouseX - mouseX) * 0.05;
+    mouseY += (tMouseY - mouseY) * 0.05;
+    if (modelPivot) {
+        modelPivot.rotation.y = mouseX * 0.10;
+        modelPivot.rotation.x = mouseY * 0.04;
+    }
+
+    // Órbita: arranca en tres cuartos delantero (ángulo con el que se fotografía
+    // un coche) y da ~1,2 vueltas repartidas por toda la página: frente -> perfil
+    // -> trasera -> perfil. La cámara se retira en los perfiles para que el coche
+    // largo quepa entero.
+    // Órbita CERCA y BAJA: el coche llena el encuadre y se recorta por los
+    // bordes (como peachworlds), nunca un cochecito en medio del vacío.
+    const aspect = sizes.width / sizes.height;
+    const fit = aspect < 1 ? (1 + (1 - aspect) * 1.15) : 1;   // en móvil, retranquea
+    const phi = -0.30 * Math.PI + p * Math.PI * 2.3;
+    const perfil = Math.abs(Math.sin(phi));
+    const camY = 0.52 + Math.sin(p * Math.PI) * 0.30;         // ángulo bajo cinematográfico
+    const radius = (3.35 + perfil * 0.55) * fit;              // muy cerca
+    const targetPos = new THREE.Vector3(radius * Math.sin(phi), camY, radius * Math.cos(phi));
+    orbitPos.lerp(targetPos, window.__snap ? 1 : 0.09);
+
+    camera.position.copy(orbitPos);
+    camera.lookAt(LOOK);
+
+    // Deriva mínima: el coche domina; la cámara solo respira un poco de lado
+    // para que la composición viva mientras se baja.
+    const driftX = -Math.sin(p * Math.PI * 2.0) * 0.30 * Math.min(1.3, Math.max(0.7, aspect));
+    camera.position.add(new THREE.Vector3(driftX, -0.04, 0).applyQuaternion(camera.quaternion));
+
+    if (composer) composer.render(); else renderer.render(scene, camera);
+}
+
+// ---- Plató OSCURO NEÓN: cielo con glows que orbitan (uTime) + suelo pulido
+//      que recoge los neones + charco de luz bajo el coche ----
+function makeStudio(){
+    // Cúpula: fondo oscuro con dos glows neón (cian + magenta) que giran por el
+    // azimut. Es el "fondo dinámico" que pide Jose, todo en GPU, sin vídeo.
+    skyMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide, depthWrite:false, fog:false,
+        uniforms:{
+            uTime:{value:0},
+            cBase:{value:new THREE.Color('#0b0b12')},
+            cA:{value:new THREE.Color('#2fd4ff')},   // cian
+            cB:{value:new THREE.Color('#ff37c7')}    // magenta
+        },
+        vertexShader:'varying vec3 vp; void main(){ vp=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+        fragmentShader:[
+            'varying vec3 vp; uniform float uTime; uniform vec3 cBase,cA,cB;',
+            'void main(){',
+            '  float y = vp.y*0.5+0.5;',
+            '  float az = atan(vp.z, vp.x);',
+            '  float gA = smoothstep(0.85,0.0, abs(sin((az - uTime*0.14)*0.5))) * smoothstep(0.85,0.0,y);',
+            '  float gB = smoothstep(0.85,0.0, abs(sin((az + 2.1 + uTime*0.10)*0.5))) * smoothstep(0.9,0.05,y);',
+            '  vec3 col = cBase;',
+            '  col += cA * gA * 0.60;',
+            '  col += cB * gB * 0.55;',
+            '  col += mix(cA,cB,0.5) * smoothstep(0.32,0.0,y) * 0.20;',   // halo bajo
+            '  gl_FragColor = vec4(col,1.0);',
+            '}'
+        ].join('\n')
+    });
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(45, 48, 24), skyMat);
+    scene.add(sky);
+
+    // Suelo oscuro pulido: refleja los neones (roughness media, algo metálico)
+    const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(40, 72),
+        new THREE.MeshStandardMaterial({ color:'#0a0a11', roughness:0.34, metalness:0.6 })
+    );
+    floor.rotation.x = -Math.PI/2; floor.receiveShadow = true;
+    scene.add(floor);
+
+    // Charco de luz neón bajo el coche (additive): parece flotar sobre el neón.
+    const pc = document.createElement('canvas'); pc.width = pc.height = 256;
+    const px = pc.getContext('2d');
+    const pg = px.createRadialGradient(128,128,0,128,128,128);
+    pg.addColorStop(0.0,'rgba(130,225,255,0.55)');
+    pg.addColorStop(0.4,'rgba(120,120,255,0.22)');
+    pg.addColorStop(1.0,'rgba(0,0,0,0)');
+    px.fillStyle = pg; px.fillRect(0,0,256,256);
+    floorGlow = new THREE.Mesh(
+        new THREE.PlaneGeometry(9, 5),
+        new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(pc), transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, fog:false })
+    );
+    floorGlow.rotation.x = -Math.PI/2; floorGlow.position.y = 0.01;
+    scene.add(floorGlow);
+}
+
+function init(){
+    canvas = document.querySelector('#car-canvas');
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color('#0c0c12');
+    scene.fog = new THREE.FogExp2('#0c0c12', 0.019);
+
+    camera = new THREE.PerspectiveCamera(38, sizes.width/sizes.height, 0.1, 100);
+    camera.position.set(0, 0.6, 3.6);
+    scene.add(camera);
+    orbitPos = new THREE.Vector3(0, 0.6, 3.6);
+    LOOK = new THREE.Vector3(0, 0.55, 0);   // apunta al cuerpo del coche
+
+    renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:false, powerPreference:'high-performance' });
+    renderer.setSize(sizes.width, sizes.height);
+    renderer.setPixelRatio(effectivePR());
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    // Post-proceso: bloom para que los neones y los faros SANGREN luz (el brillo
+    // caro de peachworlds/amo). Threshold alto => sólo lo muy brillante florece.
+    composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    // strength bajo + threshold alto => sólo faros y neón florecen, NUNCA la
+    // chapa plateada (si no, se lava todo y queda cutre).
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(sizes.width, sizes.height), 0.32, 0.5, 1.3);
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+    window.__scene = scene;   // para inspección de materiales
+    window.__bloom = bloomPass;
+
+    makeStudio();
+
+    // Luz de plató oscuro: ambiente frío bajo + clave direccional suave (da
+    // forma y proyecta la SOMBRA REAL) + dos focos NEÓN que orbitan el coche.
+    scene.add(new THREE.AmbientLight('#232634', 0.6));
+    scene.add(new THREE.HemisphereLight('#8fb6ff', '#111119', 0.5));
+    const key = new THREE.DirectionalLight('#ffffff', 1.7);
+    key.position.set(3.2, 6.5, 3.5); key.castShadow = true;
+    key.shadow.mapSize.set(1024,1024);
+    key.shadow.camera.near = 1; key.shadow.camera.far = 22;
+    key.shadow.camera.left = -6; key.shadow.camera.right = 6;
+    key.shadow.camera.top = 6; key.shadow.camera.bottom = -6;
+    key.shadow.bias = -0.0004; key.shadow.radius = 7;
+    scene.add(key);
+    // Focos neón (rim cian + magenta): el brillo caro sobre la chapa y los
+    // cristales. Se mueven en animate() para que la luz viva.
+    neonA = new THREE.PointLight('#2fd4ff', 28, 26, 2); scene.add(neonA);
+    neonB = new THREE.PointLight('#ff37c7', 22, 26, 2); scene.add(neonB);
+
+    clock = new THREE.Clock();
+    loadModel();
+
+    window.addEventListener('mousemove', (e) => {
+        tMouseX = (e.clientX/window.innerWidth)*2-1;
+        tMouseY = (e.clientY/window.innerHeight)*2-1;
+    });
+    window.addEventListener('resize', onResize);
+
+    // Repintado del coche vivo desde los swatches
+    const sw = document.getElementById('swatches');
+    if (sw) sw.addEventListener('click', (e) => {
+        const b = e.target.closest('.sw'); if (!b) return;
+        sw.querySelectorAll('.sw').forEach(x => x.classList.remove('sel'));
+        b.classList.add('sel');
+        setPaint(b.dataset.c);
+    });
+
+    // Debug/captura: permite forzar un render síncrono para screenshots aunque
+    // el rAF esté pausado (entornos sin compositing). Inofensivo en producción.
+    window.__cap3d = () => { if (composer) composer.render(); else renderer.render(scene, camera); };
+    window.__setSize = (w,h) => {
+        sizes.width=w; sizes.height=h;
+        camera.aspect=w/h; camera.updateProjectionMatrix();
+        renderer.setPixelRatio(1); renderer.setSize(w,h,false);
+        const cv=document.querySelector('#car-canvas'); cv.width=w; cv.height=h;
+        renderer.setSize(w,h,false);
+        if (composer) composer.setSize(w,h);
+        if (bloomPass) bloomPass.setSize(w,h);
+    };
+    window.__setCam = (px,py,pz,lx,ly,lz) => { camera.position.set(px,py,pz); camera.lookAt(lx,ly,lz); };
+    window.__setNeon = () => {
+        if (neonA) neonA.position.set(3.4, 2.4, 3.0);
+        if (neonB) neonB.position.set(-3.4, 1.6, -2.6);
+    };
+
+    onResize();
+    animate();
+
+    // El vídeo se reproduce SIEMPRE en bucle: si el navegador lo pausa o
+    // termina, lo relanzamos. Nada de congelarse en un frame.
+    const vid = document.querySelector('.s-video video');
+    if (vid) {
+        const keepPlaying = () => vid.play().catch(()=>{});
+        keepPlaying();
+        vid.addEventListener('pause', keepPlaying);
+        vid.addEventListener('ended', keepPlaying);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) keepPlaying(); });
+    }
+
+    // "Cuatro formas de tenerlo": revela las filas escalonadas (barrido) y
+    // hace un count-up de los CV cuando la sección entra en viewport.
+    const vg = document.getElementById('ver-grid');
+    if (vg) {
+        const runVersions = () => {
+            vg.classList.add('rows-in');
+            vg.querySelectorAll('.num').forEach((el, i) => {
+                const to = +el.dataset.to, t0 = performance.now(), dur = 1200, delay = 300 + i*110;
+                const tick = (t) => {
+                    const k = Math.max(0, Math.min(1, (t - t0 - delay) / dur));
+                    el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3)));
+                    if (k < 1) requestAnimationFrame(tick);
+                };
+                requestAnimationFrame(tick);
+            });
+        };
+        new IntersectionObserver((e, ob) => {
+            if (e[0].isIntersecting) { runVersions(); ob.disconnect(); }
+        }, { threshold: 0.35 }).observe(document.getElementById('versiones'));
+    }
+
+    setTimeout(() => { const l = document.getElementById('loader'); if (l) l.classList.add('done'); }, 6000);
+}
+
+// Arranque con guardia WebGL: si falla, foto fija
+try {
+    THREE = await import('three');
+    ({ RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js'));
+    ({ EffectComposer } = await import('three/addons/postprocessing/EffectComposer.js'));
+    ({ RenderPass } = await import('three/addons/postprocessing/RenderPass.js'));
+    ({ UnrealBloomPass } = await import('three/addons/postprocessing/UnrealBloomPass.js'));
+    ({ OutputPass } = await import('three/addons/postprocessing/OutputPass.js'));
+    const test = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
+    if (!test) throw new Error('sin webgl');
+    init();
+} catch (err) {
+    console.error('WebGL no disponible, fallback a imagen:', err);
+    document.body.classList.add('fb');
+    const l = document.getElementById('loader'); if (l) l.classList.add('done');
+}
+</script>
+
+</body>
+</html>
